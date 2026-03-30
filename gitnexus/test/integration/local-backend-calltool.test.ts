@@ -15,6 +15,13 @@ vi.mock('../../src/storage/repo-manager.js', () => ({
   listRegisteredRepos: vi.fn().mockResolvedValue([]),
 }));
 
+const QUERY_RERANK_SEED = [
+  ...LOCAL_BACKEND_SEED_DATA,
+  `CREATE (f:File {id: 'file:docs.ts', name: 'docs.ts', filePath: 'src/docs.ts', content: 'docs helpers validation'})`,
+  `CREATE (fn:Function {id: 'func:setupHelper', name: 'setupHelper', filePath: 'src/docs.ts', startLine: 1, endLine: 5, isExported: true, content: 'function setupHelper() {}', description: 'General validation helper'})`,
+  `CREATE (fn:Function {id: 'func:test_trim_docstring', name: 'test_trim_docstring', filePath: 'src/docs.ts', startLine: 7, endLine: 15, isExported: true, content: 'function test_trim_docstring() {}', description: 'Validation for trim docstring search'})`,
+];
+
 // ─── Block 2: callTool dispatch tests ────────────────────────────────
 
 withTestKuzuDB('local-backend-calltool', (handle) => {
@@ -98,6 +105,15 @@ withTestKuzuDB('local-backend-calltool', (handle) => {
       expect(totalResults).toBeGreaterThanOrEqual(1);
     });
 
+    it('query tool prioritizes exact definition name matches within standalone definitions', async () => {
+      const result = await backend.callTool('query', {
+        query: 'test_trim_docstring validation',
+      });
+      expect(result).not.toHaveProperty('error');
+      expect(result.definitions?.length).toBeGreaterThanOrEqual(1);
+      expect(result.definitions[0].name).toBe('test_trim_docstring');
+    });
+
     it('unknown tool throws', async () => {
       await expect(
         backend.callTool('nonexistent_tool', {}),
@@ -146,7 +162,7 @@ withTestKuzuDB('local-backend-calltool', (handle) => {
   });
 
 }, {
-  seed: LOCAL_BACKEND_SEED_DATA,
+  seed: QUERY_RERANK_SEED,
   ftsIndexes: LOCAL_BACKEND_FTS_INDEXES,
   poolAdapter: true,
   afterSetup: async (handle) => {

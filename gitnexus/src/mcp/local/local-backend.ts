@@ -61,6 +61,40 @@ function logQueryError(context: string, err: unknown): void {
   console.error(`GitNexus [${context}]: ${msg}`);
 }
 
+function normalizeSearchText(value?: string): string {
+  return (value || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function buildQueryTokens(query: string): string[] {
+  return normalizeSearchText(query).split(/\s+/).filter(token => token.length >= 3);
+}
+
+function definitionQueryBoost(definition: any, query: string, queryTokens: string[]): number {
+  const name = normalizeSearchText(definition.name);
+  const type = normalizeSearchText(definition.type);
+  const filePath = normalizeSearchText(definition.filePath);
+  const normalizedQuery = normalizeSearchText(query);
+
+  let boost = 0;
+
+  if (name && normalizedQuery && name === normalizedQuery) boost += 1000;
+  if (name && normalizedQuery && name.includes(normalizedQuery)) boost += 400;
+  if (name && normalizedQuery && normalizedQuery.includes(name)) boost += 120;
+
+  for (const token of queryTokens) {
+    if (name === token) {
+      boost += 240;
+    } else if (name.includes(token)) {
+      boost += 60;
+    }
+
+    if (filePath.includes(token)) boost += 12;
+    if (type === token) boost += 6;
+  }
+
+  return boost;
+}
+
 export interface CodebaseContext {
   projectName: string;
   stats: {
@@ -349,6 +383,7 @@ export class LocalBackend {
     const maxSymbolsPerProcess = params.max_symbols || 10;
     const includeContent = params.include_content ?? false;
     const searchQuery = params.query.trim();
+    const queryTokens = buildQueryTokens(searchQuery);
     
     // Step 1: Run hybrid search to get matching symbols
     const searchLimit = processLimit * maxSymbolsPerProcess; // fetch enough raw results
@@ -524,11 +559,26 @@ export class LocalBackend {
       seen.add(s.id);
       return true;
     });
+
+    const rankedDefinitions = definitions
+      .map((definition, index) => ({
+        definition,
+        index,
+        boost: definitionQueryBoost(definition, searchQuery, queryTokens),
+      }))
+      .sort((a, b) => {
+        if (b.boost !== a.boost) return b.boost - a.boost;
+        const aLine = a.definition.startLine ?? Number.MAX_SAFE_INTEGER;
+        const bLine = b.definition.startLine ?? Number.MAX_SAFE_INTEGER;
+        if (aLine !== bLine) return aLine - bLine;
+        return a.index - b.index;
+      })
+      .map(item => item.definition);
     
     return {
       processes,
       process_symbols: dedupedSymbols,
-      definitions: definitions.slice(0, 20), // cap standalone definitions
+      definitions: rankedDefinitions.slice(0, 20), // cap standalone definitions
     };
   }
 
@@ -537,6 +587,7 @@ export class LocalBackend {
    */
   private async bm25Search(repo: RepoHandle, query: string, limit: number): Promise<any[]> {
     const { searchFTSFromKuzu } = await import('../../core/search/bm25-index.js');
+    const queryTokens = buildQueryTokens(query);
     let bm25Results;
     try {
       bm25Results = await searchFTSFromKuzu(query, limit, repo.id);
@@ -554,11 +605,30 @@ export class LocalBackend {
           MATCH (n)
           WHERE n.filePath = $filePath
           RETURN n.id AS id, n.name AS name, labels(n)[0] AS type, n.filePath AS filePath, n.startLine AS startLine, n.endLine AS endLine
-          LIMIT 3
         `, { filePath: fullPath });
         
         if (symbols.length > 0) {
-          for (const sym of symbols) {
+          const rankedSymbols = symbols
+            .map((sym: any, index: number) => ({
+              sym,
+              index,
+              boost: definitionQueryBoost({
+                name: sym.name || sym[1],
+                type: sym.type || sym[2],
+                filePath: sym.filePath || sym[3],
+                startLine: sym.startLine || sym[4],
+              }, query, queryTokens),
+            }))
+            .sort((a, b) => {
+              if (b.boost !== a.boost) return b.boost - a.boost;
+              const aLine = a.sym.startLine || a.sym[4] || Number.MAX_SAFE_INTEGER;
+              const bLine = b.sym.startLine || b.sym[4] || Number.MAX_SAFE_INTEGER;
+              if (aLine !== bLine) return aLine - bLine;
+              return a.index - b.index;
+            })
+            .slice(0, 3);
+
+          for (const { sym } of rankedSymbols) {
             results.push({
               nodeId: sym.id || sym[0],
               name: sym.name || sym[1],
