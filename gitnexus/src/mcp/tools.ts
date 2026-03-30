@@ -61,6 +61,7 @@ Hybrid ranking: BM25 keyword + semantic vector search, ranked by Reciprocal Rank
         goal: { type: 'string', description: 'What you want to find (e.g., "existing auth validation logic"). Helps ranking.' },
         limit: { type: 'number', description: 'Max processes to return (default: 5)', default: 5 },
         max_symbols: { type: 'number', description: 'Max symbols per process (default: 10)', default: 10 },
+        definition_limit: { type: 'number', description: 'Max standalone definitions to return (default: 20)', default: 20 },
         include_content: { type: 'boolean', description: 'Include full symbol source code (default: false)', default: false },
         repo: { type: 'string', description: 'Repository name or path. Omit if only one repo is indexed.' },
       },

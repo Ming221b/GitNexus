@@ -114,6 +114,15 @@ withTestKuzuDB('local-backend-calltool', (handle) => {
       expect(result.definitions[0].name).toBe('test_trim_docstring');
     });
 
+    it('query tool respects definition_limit for standalone definitions', async () => {
+      const result = await backend.callTool('query', {
+        query: 'validation',
+        definition_limit: 1,
+      });
+      expect(result).not.toHaveProperty('error');
+      expect(result.definitions).toHaveLength(1);
+    });
+
     it('unknown tool throws', async () => {
       await expect(
         backend.callTool('nonexistent_tool', {}),

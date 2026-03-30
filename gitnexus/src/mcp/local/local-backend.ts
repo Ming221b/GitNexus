@@ -371,6 +371,7 @@ export class LocalBackend {
     goal?: string;
     limit?: number;
     max_symbols?: number;
+    definition_limit?: number;
     include_content?: boolean;
   }): Promise<any> {
     if (!params.query?.trim()) {
@@ -381,6 +382,7 @@ export class LocalBackend {
     
     const processLimit = params.limit || 5;
     const maxSymbolsPerProcess = params.max_symbols || 10;
+    const definitionLimit = params.definition_limit || 20;
     const includeContent = params.include_content ?? false;
     const searchQuery = params.query.trim();
     const queryTokens = buildQueryTokens(searchQuery);
@@ -578,7 +580,7 @@ export class LocalBackend {
     return {
       processes,
       process_symbols: dedupedSymbols,
-      definitions: rankedDefinitions.slice(0, 20), // cap standalone definitions
+      definitions: rankedDefinitions.slice(0, definitionLimit), // cap standalone definitions
     };
   }
 

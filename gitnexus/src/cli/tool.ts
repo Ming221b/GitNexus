@@ -40,6 +40,7 @@ export async function queryCommand(queryText: string, options?: {
   context?: string;
   goal?: string;
   limit?: string;
+  definitionLimit?: string;
   content?: boolean;
 }): Promise<void> {
   if (!queryText?.trim()) {
@@ -53,6 +54,7 @@ export async function queryCommand(queryText: string, options?: {
     task_context: options?.context,
     goal: options?.goal,
     limit: options?.limit ? parseInt(options.limit) : undefined,
+    definition_limit: options?.definitionLimit ? parseInt(options.definitionLimit) : undefined,
     include_content: options?.content ?? false,
     repo: options?.repo,
   });
